@@ -59,6 +59,7 @@ rdq rank path/to/dataset --json scores.json                     # rank episodes 
 rdq passport path/to/dataset --repo-id owner/name --spdx passport.spdx.json --datasheet DATASHEET.md
 rdq scorecard path/to/dataset --groups collectors.csv     # quality per collector, operator or task
 rdq check-mcap delivery/*.mcap --state-topic /joint_states --action-topic /leader/joint_states   # audit MCAP before converting
+rdq check recordings/                                           # HDF5 (one file per episode, or robomimic-style demos) or a Zarr ReplayBuffer
 rdq check-video deliveries/oct/ --by-folder --html video.html   # raw video: usable hours, defects, copies, per contributor
 ```
 
@@ -125,6 +126,15 @@ On synthetic deliveries with known answers it finds every planted defect class a
 | `meta.index_ranges` | warning | The metadata's row ranges for some episodes don't match the data's index column (often one episode re-written or stored out of order). The frames are there, but LeRobot bounds episodes by those ranges when it builds action chunks, so chunks run into the neighbouring episode (checked with LeRobot 0.6.1). |
 | `meta.data_file` | warning | Some episodes' metadata names a data file they aren't in: the file-boundary bug in LeRobot's v2.1 → v3.0 converter ([lerobot#2401](https://github.com/huggingface/lerobot/issues/2401), fixed since). Loading a subset of episodes from the Hub downloads only the named files, so those episodes can go missing. |
 | `stats.stale` | warning | `stats.json` doesn't match the data, so normalisation is silently wrong. |
+| `units.action_state_scale`, `units.sign_flipped`, `units.zero_shifted`, `units.channels_swapped` | critical / critical / warning / critical | Where actions are absolute positions, each joint's state is fitted as gain × action + offset per episode. The gain and offset are the robot's calibration and stay put between takes, so an episode with a gain of about 57 or 100 (degrees and radians, or percent and fraction, mixed), about −1 (sign flipped), a moved offset (zero shifted) or two joints following each other's commands (joint order changed) is reported. |
+| `units.scale_mismatch`, `values.out_of_range`, `episodes.different_robot` | critical / warning / warning | Without the action to compare with: a channel whose values and speeds are both 57, 100 or 1000 times those of every other episode, that goes far beyond the range every other episode stays in, or an episode where most channels are like that (a recording from another robot). |
+| `sync.state_copies_action` | critical | The state is an exact copy of the action (shifted by a frame or two at most) in some episodes: the movement was copied from the commands instead of measured. |
+| `episodes.discontinuity`, `episodes.jump`, `units.angle_wrap` | critical / warning / warning | Several joints (or one) jump further in one frame than the robot ever moves in other episodes, and stay there: recordings glued together, rows missing or out of order. A jump of a full turn in an angle that never wraps elsewhere is reported as a wrap. |
+| `episodes.too_fast` | warning | Steps and accelerations both far above every other episode's, as when frames are dropped and the motion plays sped up. |
+| `values.frozen_channel`, `values.zero_dropout`, `values.stuck_at_limit` | warning | A channel repeats one exact value for a long stretch while the other joints move (frozen sensor), reads exactly 0 where it never does in other episodes (dead sensor or dropout), or sits at its extreme (joint at its limit). |
+| `episodes.repeated_frames`, `episodes.repeated_samples` | warning | A stretch of moving frames repeats another stretch exactly, or single frames repeat in the middle of motion: duplicated rows. |
+| `time.wrong_unit`, `time.clock_rate` | critical / warning | Timestamps in milliseconds, microseconds or nanoseconds instead of seconds, or one episode's clock running a few percent off every other episode's. |
+| `values.velocity_mismatch` | warning | Stored velocities that don't match how fast the stored positions change (scaled, sign flipped, or per frame instead of per second). |
 | `schema.*`, `counts.*`, `time.*`, `files.*` | various | Metadata that disagrees with the data, broken timing, orphaned files. |
 | `tasks.placeholder` | warning | Language-conditioned policies get a useless instruction. |
 | `video.span_mismatch` | warning | A video segment and its data differ in length. |

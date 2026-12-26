@@ -15,6 +15,11 @@ from .provenance import ProvenanceResult, analyse_card
 from .scoring import Score, score
 
 SEVERITY_ORDER = {CRITICAL: 0, WARNING: 1, INFO: 2}
+
+
+def _format_label(version) -> str:
+    v = str(version)
+    return {"hdf5": "HDF5", "zarr": "Zarr", "mcap": "MCAP"}.get(v, f"LeRobot v{v}")
 REPORT_VERSION = 1  # bump only when a documented field (docs/json-report.md) changes name or meaning
 
 
@@ -36,7 +41,21 @@ def audit(
     """
     from .expected import apply as apply_expected, find_in_dataset, load as load_expected
 
+    from .arrays_reader import is_array_store, load_array_store
+
     path = Path(path)
+    if is_array_store(path):
+        # HDF5 or Zarr recordings: no LeRobot metadata, so only the signal checks apply.
+        ds = load_array_store(path)
+        findings = run_checks(ds, Thresholds(), signal_only=True)
+        findings.sort(key=lambda f: (SEVERITY_ORDER[f.severity], f.check))
+        result = build_result(ds, findings, score(findings, sorted(ds.episodes)), None)
+        result["dataset"]["format"] = ds.version
+        result["dataset"]["episode_files"] = {str(i): e.meta.get("file") + (f"#{e.meta['group']}" if e.meta.get("group") else "")
+                                              for i, e in ds.episodes.items()}
+        if ds.load_warnings:
+            result["load_warnings"] = ds.load_warnings
+        return result
     ds = load_dataset(path, max_frames=max_frames)
     findings = run_checks(ds, Thresholds())
     if video_full:
@@ -142,7 +161,7 @@ def format_terminal(result: dict, color: bool = True) -> str:
     lines = [
         c(_clean(d["path"]), _BOLD),
         f"  {d['episodes']} episodes · {d['frames']:,} frames · {_fmt_fps(d['fps'])} fps · "
-        f"robot: {d['robot_type'] or 'unknown'} · LeRobot v{d['codebase_version']}",
+        f"robot: {d['robot_type'] or 'unknown'} · {_format_label(d['codebase_version'])}",
         "",
         c(f"  Score {s['dataset_score']}/100", _BOLD)
         + f"   usable episodes {len(s['usable_episodes'])}/{d['episodes']} ({s['usable_fraction']:.0%})",
@@ -343,7 +362,7 @@ code {{ font-size:12px; color:var(--muted) }}
 footer {{ color:var(--muted); font-size:12px; margin-top:24px }}
 </style></head><body><main>
 <header><h1>{_esc(name)}</h1>
-<p>{d['episodes']} episodes · {d['frames']:,} frames · {_fmt_fps(d['fps'])} fps · robot {_esc(d['robot_type'] or 'unknown')} · LeRobot v{_esc(d['codebase_version'])}</p></header>
+<p>{d['episodes']} episodes · {d['frames']:,} frames · {_fmt_fps(d['fps'])} fps · robot {_esc(d['robot_type'] or 'unknown')} · {_esc(_format_label(d['codebase_version']))}</p></header>
 <div class="grid">
   <div class="stat"><b>{s['dataset_score']}</b><span>quality score / 100</span></div>
   <div class="stat"><b>{usable_pct:.0f}%</b><span>usable episodes ({len(s['usable_episodes'])} of {total})</span></div>

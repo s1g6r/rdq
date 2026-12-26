@@ -1338,7 +1338,9 @@ def run_checks(ds: Dataset, th: Thresholds | None = None, signal_only: bool = Fa
     clean = without_dead_channels(ds, _paired_dead(ds, dead_nan_channels(ds)))
     raw_checks = {check_info, check_feature_shapes, check_counts, check_files, check_tasks, check_values, check_stats,
                   check_video_alignment}
-    for check in DATASET_CHECKS + EPISODE_CHECKS:
+    from .consistency import CONSISTENCY_CHECKS
+
+    for check in DATASET_CHECKS + EPISODE_CHECKS + CONSISTENCY_CHECKS:
         if signal_only and check in FORMAT_CHECKS:
             continue
         try:

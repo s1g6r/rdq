@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rdq"
-version = "0.3.5"
+version = "0.3.6"
 description = "Quality and provenance checks for robot-learning datasets (LeRobot format)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -16,6 +16,7 @@ dependencies = [
   "pyyaml>=6",
   "scipy>=1.10",
   "huggingface_hub>=0.30",
+  "h5py>=3.8",
 ]
 
 [project.urls]
@@ -29,6 +30,7 @@ dev = ["pytest>=7"]
 croissant = ["mlcroissant>=1.0"]
 video = ["av>=12", "opencv-python-headless>=4.8"]
 mcap = ["mcap>=1.1", "mcap-ros2-support>=0.5"]
+arrays = ["h5py>=3.8", "zarr>=2.16,<3"]
 
 [project.scripts]
 rdq = "rdq.cli:main"

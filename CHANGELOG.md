@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.6 (2026-12-26)
+
+- New: per-channel consistency checks. A robot doesn't change its units, its zero or its joint order between two takes, so most of these compare each episode with the others in the same dataset:
+  - Where actions are absolute positions, each joint's state is fitted as gain × action + offset per episode. An episode whose gain is about 57 or 100 (`units.action_state_scale`: degrees and radians, or percent and fraction, mixed), about −1 (`units.sign_flipped`), whose offset moved (`units.zero_shifted`), or whose joints follow each other's commands (`units.channels_swapped`) is reported. So is a state that is an exact copy of the action (`sync.state_copies_action`).
+  - Without the action: a channel scaled 57, 100 or 1000 times in values and speeds alike (`units.scale_mismatch`), mirrored around zero (`units.sign_flipped`), shifted or far beyond the range every other episode stays in (`units.zero_shifted`, `values.out_of_range`), or an episode where most channels are like that (`episodes.different_robot`).
+  - `episodes.discontinuity` and `episodes.jump`: joints that jump further in one frame than the robot ever moves and stay there (recordings glued together, rows missing or out of order). `units.angle_wrap`: a full-turn jump in an angle that never wraps elsewhere. `episodes.too_fast`: steps and accelerations both far above every other episode's (frames dropped, motion sped up).
+  - `values.frozen_channel`, `values.zero_dropout`, `values.stuck_at_limit`: a channel stuck at one exact value while the other joints move, reading exactly 0 where it never does elsewhere, or sitting at its extreme.
+  - `episodes.repeated_frames` and `episodes.repeated_samples`: duplicated stretches or single duplicated frames in the middle of motion.
+  - `time.wrong_unit` (timestamps in ms, µs or ns instead of seconds) and `time.clock_rate` (one episode's clock a few percent off every other episode's).
+  - `values.velocity_mismatch`: stored velocities that don't match how fast the stored positions change.
+- A finding that shows up in many episodes of a dataset (more than 3, or more than 2% of episodes) is treated as how that dataset behaves and not reported per episode; several episodes sharing the same offset shift are a recalibration between sessions, not a fault.
+- Tested on 20 real Hub datasets (tables only): the new checks stay quiet on 17 and raise one or two findings on 3 (a full-turn wrap in one DROID episode, a jump in one iamlab_cmu_pickup_insert episode, a far-out value in one ucsd_kitchen episode). Faults planted in one episode of 5 of those datasets (unit mix-ups, sign flips, offsets, swapped joints, frozen and zeroed channels, glued and duplicated stretches, clock faults, copied commands) are caught by the matching check in most cases. Still quiet on 80 clean synthetic datasets.
+- New: `rdq check` reads HDF5 recordings (one file per episode, ALOHA style, or many `demo_N` groups in one file, robomimic style) and Zarr ReplayBuffers (`data/` plus `meta/episode_ends`), and runs the signal checks on them. Frame rate and joint names come from `fps` and `joint_names` attributes where present. `h5py` is now a dependency; Zarr needs `pip install "rdq[arrays]"`.
+
 ## 0.3.5 (2026-10-31)
 
 - Fix (thanks @ebeirne): on Windows, `rdq check` crashed with `UnicodeEncodeError` when its output went to a pipe or a file (`rdq check ds > report.txt`, CI logs), because redirected output used the ANSI code page, which has no "→". Redirected output is now written as UTF-8 (#1).
