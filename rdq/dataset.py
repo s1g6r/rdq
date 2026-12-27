@@ -97,6 +97,7 @@ class Dataset:
     truncated: str | None = None  # set when only part of the data was read (--max-frames)
     index_offsets: dict[int, int] = field(default_factory=dict)  # episode -> data index minus metadata start, when they disagree
     wrong_data_file: dict[int, tuple[str, str]] = field(default_factory=dict)  # episode -> (file its metadata names, file it is in)
+    limits: dict | None = None  # joint, speed and force limits supplied by the user (rdq.limits)
 
     @property
     def action_key(self) -> str | None:

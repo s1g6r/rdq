@@ -60,6 +60,7 @@ rdq passport path/to/dataset --repo-id owner/name --spdx passport.spdx.json --da
 rdq scorecard path/to/dataset --groups collectors.csv     # quality per collector, operator or task
 rdq check-mcap delivery/*.mcap --state-topic /joint_states --action-topic /leader/joint_states   # audit MCAP before converting
 rdq check recordings/                                           # HDF5 (one file per episode, or robomimic-style demos) or a Zarr ReplayBuffer
+rdq check recordings/ --limits limits.json                      # add joint range, speed and force limit checks (format: rdq/limits.py)
 rdq check-video deliveries/oct/ --by-folder --html video.html   # raw video: usable hours, defects, copies, per contributor
 ```
 

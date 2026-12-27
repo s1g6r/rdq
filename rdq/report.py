@@ -31,8 +31,13 @@ def audit(
     video: bool = False,
     video_full: bool = False,
     expected: str | Path | None = None,
+    limits=None,
+    fps: float | None = None,
 ) -> dict:
     """Run every check on a local dataset folder and return a JSON-ready dict.
+
+    ``limits`` (a path to a JSON/YAML file, or a dict; see rdq.limits) adds the joint, speed and force limit
+    checks. ``fps`` overrides the frame rate the data declares (for the clock and speed checks).
 
     With video=True, a few frames per episode and camera are decoded as well (needs PyAV). With
     video_full=True, every frame is decoded and episodes that repeat another episode's footage are found.
@@ -42,11 +47,18 @@ def audit(
     from .expected import apply as apply_expected, find_in_dataset, load as load_expected
 
     from .arrays_reader import is_array_store, load_array_store
+    from .limits import load_limits
 
+    lim = load_limits(limits) if limits is not None else None
+    if lim and not fps and (lim.get("fps") or lim.get("frame_rate")):
+        fps = float(lim.get("fps") or lim.get("frame_rate"))
     path = Path(path)
     if is_array_store(path):
         # HDF5 or Zarr recordings: no LeRobot metadata, so only the signal checks apply.
         ds = load_array_store(path)
+        ds.limits = lim
+        if fps:
+            ds.fps = float(fps)
         findings = run_checks(ds, Thresholds(), signal_only=True)
         findings.sort(key=lambda f: (SEVERITY_ORDER[f.severity], f.check))
         result = build_result(ds, findings, score(findings, sorted(ds.episodes)), None)
@@ -57,6 +69,9 @@ def audit(
             result["load_warnings"] = ds.load_warnings
         return result
     ds = load_dataset(path, max_frames=max_frames)
+    ds.limits = lim
+    if fps:
+        ds.fps = float(fps)
     findings = run_checks(ds, Thresholds())
     if video_full:
         from .video import check_videos_full

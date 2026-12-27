@@ -1117,7 +1117,27 @@ def check_spikes(ds: Dataset, th: Thresholds) -> list[Finding]:
         # clear of glitch frames even when most episodes contain a few of them.
         typical = 1.6 * np.median(np.stack([np.percentile(r, 90, axis=0) for r in residuals.values()]), axis=0)
         limit = np.maximum(th.spike_fraction * span, 6.0 * typical)
-        hits = {idx: np.any(resid > limit, axis=0) for idx, resid in residuals.items()}  # channels hit per episode
+        # With user-supplied speed limits, a "glitch" that never moves faster than the joint can is real motion.
+        ms = None
+        if getattr(ds, "limits", None) and key == ds.state_key and ds.fps:
+            from .limits import resolve
+
+            got = resolve(ds).get(key)
+            if got is not None and np.isfinite(got.get("max_speed", np.array([np.nan]))).any():
+                ms = got["max_speed"]
+        fast = None
+        if ms is not None and len(ms) == values.shape[1]:
+            fast = {}
+            for ep in eps:
+                v = np.abs(np.diff(ep.features[key].astype(float), axis=0)) * ds.fps
+                f = np.zeros_like(ep.features[key], dtype=bool)
+                over = v > np.where(np.isfinite(ms), ms * 1.01, np.inf)
+                f[1:] |= over
+                f[:-1] |= over
+                fast[ep.index] = f
+            hits = {idx: np.any((resid > limit) & fast[idx], axis=0) for idx, resid in residuals.items()}
+        else:
+            hits = {idx: np.any(resid > limit, axis=0) for idx, resid in residuals.items()}  # channels hit per episode
         share = np.mean(np.stack(list(hits.values())), axis=0)
         # A channel that "glitches" in most episodes is behaving as designed (fast gripper pulses,
         # quantised encoders, angle wrap) or is broken everywhere; either way it is a property of
@@ -1144,6 +1164,8 @@ def check_spikes(ds: Dataset, th: Thresholds) -> list[Finding]:
         flagged, channels = {}, {}
         for idx, resid in residuals.items():
             over = (resid > limit) & ~systematic
+            if fast is not None:
+                over &= fast[idx]
             n = int(np.sum(np.any(over, axis=1)))
             if n:
                 flagged[idx] = n
@@ -1339,8 +1361,10 @@ def run_checks(ds: Dataset, th: Thresholds | None = None, signal_only: bool = Fa
     raw_checks = {check_info, check_feature_shapes, check_counts, check_files, check_tasks, check_values, check_stats,
                   check_video_alignment}
     from .consistency import CONSISTENCY_CHECKS
+    from .limits import check_limits
+    from .single import SINGLE_CHECKS
 
-    for check in DATASET_CHECKS + EPISODE_CHECKS + CONSISTENCY_CHECKS:
+    for check in DATASET_CHECKS + EPISODE_CHECKS + CONSISTENCY_CHECKS + SINGLE_CHECKS + [check_limits]:
         if signal_only and check in FORMAT_CHECKS:
             continue
         try:

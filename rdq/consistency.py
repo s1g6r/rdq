@@ -480,6 +480,10 @@ def check_jumps(ds: Dataset, th: Thresholds) -> list[Finding]:
                     if abs(np.nanmean(after) - np.nanmean(before)) < 0.5 * col[t]:
                         continue  # out and back: a glitch, reported by the spike check
                     stepv = col[t]
+                    fullturn = 2 * np.pi if abs(stepv - 2 * np.pi) < 0.25 else (360.0 if abs(stepv - 360) < 15 else None)
+                    if fullturn and abs(x[t, c]) > 0.42 * fullturn and abs(x[t + 1, c]) > 0.42 * fullturn and \
+                            np.sign(x[t, c]) != np.sign(x[t + 1, c]):
+                        continue  # an angle kept in (-pi, pi] crossing the boundary: wraps like this by design
                     is_wrap = (abs(stepv - 2 * np.pi) < 0.25 or abs(stepv - 360) < 15) and \
                         all(np.nanmax(maxstep[j][c]) < 0.5 * stepv for j in others)
                     if is_wrap:

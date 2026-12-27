@@ -268,6 +268,10 @@ def load_zarr(path: str | Path) -> Dataset:
         if state_name is not None:
             names.setdefault("observation.state", _names(_attr([data[state_name.strip("/")], root, data],
                                                               ("joint_names", "names"))))
+        state_units = None
+        if state_name is not None:
+            u = _attr([data[state_name.strip("/")]], ("units", "unit"))
+            state_units = u if isinstance(u, str) or u is None else str(u)
         n = max((len(v) for v in arrays.values()), default=0)
         bounds = [0] + (list(ends) if ends is not None and len(ends) else [n])
         if bounds[-1] != n:
@@ -277,6 +281,8 @@ def load_zarr(path: str | Path) -> Dataset:
             ep, _ = _episode_from_arrays(len(episodes), part, float(fps) if fps else None,
                                          {"file": store.name, "rows": [int(s0), int(s1)]}, warnings)
             if ep is not None:
+                if state_units:
+                    ep.meta["state_units"] = state_units
                 episodes[ep.index] = ep
     return _finish(p, "zarr", episodes, fps_seen, names, warnings)
 

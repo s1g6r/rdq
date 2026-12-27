@@ -73,7 +73,7 @@ def _cmd_check(args) -> int:
         want_video = args.video or args.video_full
         path, repo_id = _resolve_path(args.path, args.repo_id, want_video, args.max_mb, getattr(args, "revision", None))
         result = audit(path, max_frames=args.max_frames, repo_id=repo_id, video=args.video,
-                       video_full=args.video_full, expected=args.expected)
+                       video_full=args.video_full, expected=args.expected, limits=args.limits, fps=args.fps)
         if repo_id:
             result["dataset"]["path"] = repo_id
         if getattr(args, "revision", None):
@@ -283,6 +283,14 @@ def _cmd_check_mcap(args) -> int:
     except DatasetLoadError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    if getattr(args, "limits", None):
+        from .limits import load_limits
+
+        ds.limits = load_limits(args.limits)
+        if not args.fps and (ds.limits.get("fps") or ds.limits.get("frame_rate")):
+            args.fps = float(ds.limits.get("fps") or ds.limits.get("frame_rate"))
+    if getattr(args, "fps", None):
+        ds.fps = float(args.fps)
     findings = run_checks(ds, signal_only=True)
     order = {"critical": 0, "warning": 1, "info": 2}
     findings.sort(key=lambda f: (order[f.severity], f.check))
@@ -363,6 +371,10 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--expected", metavar="FILE",
                    help="YAML listing episodes that are unusual on purpose (default: meta/rdq_expected.yaml in the "
                         "dataset); matching findings become info with the owner's reason")
+    c.add_argument("--limits", metavar="FILE",
+                   help="JSON or YAML with joint limits (min/max), speed limits (max_speed) and force limits per joint, "
+                        "and optionally fps; adds the limit checks (see rdq.limits)")
+    c.add_argument("--fps", type=float, help="frame rate to judge timestamps and speeds by (overrides the data's)")
     c.set_defaults(fn=_cmd_check)
 
     r = sub.add_parser("rank", help="score and rank episodes with literature-based quality signals (no training)")
@@ -382,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("files", nargs="+")
     m.add_argument("--state-topic", required=True, help="e.g. /joint_states")
     m.add_argument("--action-topic", help="e.g. /leader/joint_states or /joint_commands")
+    m.add_argument("--limits", metavar="FILE", help="JSON or YAML with joint, speed and force limits (see rdq check --limits)")
+    m.add_argument("--fps", type=float, help="frame rate to judge timestamps and speeds by")
     m.add_argument("--json")
     m.add_argument("--html")
     m.add_argument("--filter", help="write the usable episode indices (in file order)")
