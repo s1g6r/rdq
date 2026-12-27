@@ -1,0 +1,74 @@
+{
+ "codebase_version": "v3.0",
+ "robot_type": "rendered desk arm",
+ "total_episodes": 12,
+ "total_frames": 192,
+ "fps": 2,
+ "chunks_size": 1000,
+ "features": {
+  "action": {
+   "dtype": "float32",
+   "shape": [
+    6
+   ],
+   "names": [
+    "shoulder_pan.pos",
+    "shoulder_lift.pos",
+    "elbow_flex.pos",
+    "wrist_flex.pos",
+    "wrist_roll.pos",
+    "gripper.pos"
+   ]
+  },
+  "observation.state": {
+   "dtype": "float32",
+   "shape": [
+    6
+   ],
+   "names": [
+    "shoulder_pan.pos",
+    "shoulder_lift.pos",
+    "elbow_flex.pos",
+    "wrist_flex.pos",
+    "wrist_roll.pos",
+    "gripper.pos"
+   ]
+  },
+  "observation.images.front": {
+   "dtype": "video",
+   "shape": [
+    480,
+    640,
+    3
+   ],
+   "names": [
+    "height",
+    "width",
+    "channels"
+   ],
+   "info": {
+    "video.codec": "h264",
+    "video.is_depth_map": false
+   }
+  },
+  "observation.images.side": {
+   "dtype": "video",
+   "shape": [
+    480,
+    640,
+    3
+   ],
+   "names": [
+    "height",
+    "width",
+    "channels"
+   ],
+   "info": {
+    "video.codec": "h264",
+    "video.is_depth_map": false
+   }
+  }
+ },
+ "data_path": "data/chunk-{chunk_index:03d}/file-{file_index:03d}.parquet",
+ "video_path": "videos/{video_key}/chunk-{chunk_index:03d}/file-{file_index:03d}.mp4"
+}

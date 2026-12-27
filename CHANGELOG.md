@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `video.viewpoint_change` now also finds a small camera move, such as a camera bumped by about 12 px in a 640 px picture. The fixed 0.6 cut kept such episodes in one group. Now, when every episode lands in one group, rdq looks for the weakest link between neighbouring episodes and reports a move there if every background pair across it correlates clearly worse than every pair on the same side (at least 0.02 lower, and at least 4 times further from a perfect match). Gradual drift has no clean step and stays quiet. Reported with a test recording by abdumutalipabay0 (issue #3); the recording (MIT) is now in `tests/data/desk_camera_move`.
+
 ## 0.3.6 (2026-12-26)
 
 - New: per-channel consistency checks. A robot doesn't change its units, its zero or its joint order between two takes, so most of these compare each episode with the others in the same dataset:

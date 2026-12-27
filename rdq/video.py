@@ -603,6 +603,34 @@ VIEW_STABLE_STD = 8.0    # a thumbnail pixel is still if it varies less than thi
 VIEW_MIN_STABLE = 0.4    # a camera with less of its picture still than this (median episode) is moving: not judged
 
 
+VIEW_STEP_MARGIN = 0.02  # a small camera move: every pair across the step correlates this much below every pair inside
+VIEW_STEP_RATIO = 4.0    # ... and is at least this many times further from a perfect match than the worst pair inside
+
+
+def _step_split(bgs: dict) -> list[list[int]] | None:
+    """A small camera move that the fixed 0.6 cut keeps in one group: a single step in episode order where
+    every background pair across the step correlates clearly worse than every pair on the same side.
+    Judged relative to how alike the episodes of each side are, so a bump of a few percent of the picture
+    shows when the backgrounds are otherwise near identical, while gradual drift (light changing over a
+    session) has no clean step and stays quiet. Thanks to abdumutalipabay0 for the case (rdq issue #3)."""
+    eps = sorted(bgs)
+    n = len(eps)
+    if n < 6 or n > 4000:
+        return None
+    M = np.stack([bgs[e] for e in eps])
+    C = (M @ M.T) / M.shape[1]
+    k = int(np.argmin(np.diag(C, 1)))   # the weakest link between neighbouring episodes
+    a, b = list(range(k + 1)), list(range(k + 1, n))
+    if min(len(a), len(b)) < max(3, 0.1 * n):
+        return None
+    inside = [C[np.ix_(s, s)][~np.eye(len(s), dtype=bool)] for s in (a, b)]
+    within = float(min(v.min() for v in inside))
+    across = float(C[np.ix_(a, b)].max())
+    if across < within - VIEW_STEP_MARGIN and (1 - across) >= VIEW_STEP_RATIO * max(1 - within, 1e-6):
+        return [[eps[i] for i in a], [eps[i] for i in b]]
+    return None
+
+
 def viewpoints(records: list[dict]) -> dict | None:
     """Groups of episodes filmed from clearly different camera positions. Each episode's background is the
     median of its 2 fps thumbnails (what stays put while the arm moves). Episodes join the group whose first
@@ -631,6 +659,10 @@ def viewpoints(records: list[dict]) -> dict | None:
             groups.append([e])
             heads.append(bgs[e])
     big = [g for g in groups if len(g) >= max(3, 0.1 * len(bgs))]
+    if len(groups) == 1:
+        split = _step_split(bgs)
+        if split:
+            groups = big = split
     if len(big) < 2 or len(groups) > 4 or sum(len(g) for g in big) < 0.9 * len(bgs):
         return None
     eps_sorted = sorted(bgs)
