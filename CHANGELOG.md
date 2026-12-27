@@ -9,6 +9,7 @@
 - An angle kept in (−π, π] that crosses the boundary is a normal wrap and no longer reported.
 - In large datasets, a single-recording finding that hits many recordings is treated as how the data behaves and not reported.
 - Tested on small sets (1, 3 and 4 recordings) cut from 10 real Hub datasets, with limits taken from the recorded range: no alarm on any of the 64 clean recordings, and 25 kinds of planted faults caught in most cases.
+- In signal-only runs (MCAP, HDF5, Zarr and other recordings checked before conversion), `schema.no_action` is a note (info), not a critical finding: a missing command stream says nothing about whether the measured positions are right.
 - `video.viewpoint_change` now also finds a small camera move, such as a camera bumped by about 12 px in a 640 px picture.
   The fixed 0.6 cut kept such episodes in one group. Now, when every episode lands in one group, rdq looks for the weakest link between neighbouring episodes and reports a move there if every background pair across it correlates clearly worse than every pair on the same side (at least 0.02 lower, and at least 4 times further from a perfect match). Gradual drift has no clean step and stays quiet. Reported with a test recording by abdumutalipabay0 (issue #3); the recording (MIT) is now in `tests/data/desk_camera_move`.
 

@@ -1373,6 +1373,13 @@ def run_checks(ds: Dataset, th: Thresholds | None = None, signal_only: bool = Fa
             findings.append(
                 Finding(f"internal.{check.__name__}", INFO, f"check could not run: {type(exc).__name__}: {exc}")
             )
+    if signal_only:
+        # Recordings checked before conversion: a missing command stream is a note about training, not a fault
+        # in the measured data.
+        for f in findings:
+            if f.check == "schema.no_action":
+                f.severity = INFO
+                f.message = "no 'action' feature: a policy cannot learn from this as it is (the measured signals were still checked)"
     if len(ds.episodes) == 1:
         ds.not_checked.append("cross-episode checks (idle, duplicates, outliers, sync): only one episode")
     return findings
