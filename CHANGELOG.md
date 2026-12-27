@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `video.viewpoint_change`: a camera that is bumped and later put back is now found too. Every clearly weak link between neighbouring episodes is a cut, and the pieces are joined again where they match each other, so episodes filmed from the same spot end up in one group even when another position sits between them. Still reported only when every pair across groups correlates clearly worse than every pair inside one. Case and regrouping idea from abdumutalipabay0 (issue #3).
+
 ## 0.3.7 (2026-12-27)
 
 - New: `--limits FILE` (and `audit(..., limits=...)`, `check-mcap --limits`). A JSON or YAML file with each joint's range (`min`, `max`), top speed (`max_speed`, position units per second) and motor force limits, by joint name, as a list in channel order, or as one array per feature, plus an optional `fps`. With it rdq reports a joint over or under its limit (`values.over_limit`, `values.under_limit`), a speed over the limit (`values.speed_over_limit`), a force over its limit (`values.force_over_limit`), a joint parked exactly at a limit (`values.stuck_at_limit`), a joint that never moves although its limits say it does (`values.frozen_channel`), values that overshoot the limits by a unit factor (`units.scale_vs_limits`: degrees where the limits are radians) and a recording where most joints are outside the limits (`episodes.different_robot`). Speeds are measured from the frame rate and from the timestamps, and the lower one counts. The format is documented in `rdq/limits.py`.

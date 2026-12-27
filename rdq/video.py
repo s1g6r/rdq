@@ -608,27 +608,57 @@ VIEW_STEP_RATIO = 4.0    # ... and is at least this many times further from a pe
 
 
 def _step_split(bgs: dict) -> list[list[int]] | None:
-    """A small camera move that the fixed 0.6 cut keeps in one group: a single step in episode order where
-    every background pair across the step correlates clearly worse than every pair on the same side.
-    Judged relative to how alike the episodes of each side are, so a bump of a few percent of the picture
-    shows when the backgrounds are otherwise near identical, while gradual drift (light changing over a
-    session) has no clean step and stays quiet. Thanks to abdumutalipabay0 for the case (rdq issue #3)."""
+    """Small camera moves that the fixed 0.6 cut keeps in one group. In episode order, a link between
+    neighbouring episodes is a cut where its background correlation is clearly worse than the typical link
+    (at least VIEW_STEP_MARGIN lower, and VIEW_STEP_RATIO times further from a perfect match). The pieces between
+    cuts are then joined again where they match each other, so a camera that was bumped and later put back
+    gives two groups, not three. Reported only when every pair across groups correlates clearly worse than every
+    pair inside a group; gradual drift (light changing over a session) has no clean cut and stays quiet. Thanks
+    to abdumutalipabay0 for both cases and the regrouping idea (rdq issue #3)."""
     eps = sorted(bgs)
     n = len(eps)
     if n < 6 or n > 4000:
         return None
     M = np.stack([bgs[e] for e in eps])
     C = (M @ M.T) / M.shape[1]
-    k = int(np.argmin(np.diag(C, 1)))   # the weakest link between neighbouring episodes
-    a, b = list(range(k + 1)), list(range(k + 1, n))
-    if min(len(a), len(b)) < max(3, 0.1 * n):
+    links = np.diag(C, 1)
+    med = float(np.median(links))
+    cuts = [i + 1 for i, x in enumerate(links)
+            if med - x >= VIEW_STEP_MARGIN and (1 - x) > VIEW_STEP_RATIO * max(1 - med, 1e-6)]
+    if not cuts:
         return None
-    inside = [C[np.ix_(s, s)][~np.eye(len(s), dtype=bool)] for s in (a, b)]
-    within = float(min(v.min() for v in inside))
-    across = float(C[np.ix_(a, b)].max())
-    if across < within - VIEW_STEP_MARGIN and (1 - across) >= VIEW_STEP_RATIO * max(1 - within, 1e-6):
-        return [[eps[i] for i in a], [eps[i] for i in b]]
-    return None
+    pieces = [list(p) for p in np.split(np.arange(n), cuts)]
+    if min(len(p) for p in pieces) < 3:
+        return None
+    groups: list[list[int]] = []
+    for piece in pieces:
+        for g in groups:
+            if C[np.ix_(piece, g)].min() > med - VIEW_STEP_MARGIN:
+                g.extend(piece)
+                break
+        else:
+            groups.append(list(piece))
+    if len(groups) < 2 or min(len(g) for g in groups) < max(3, 0.1 * n):
+        return None
+    within = min(float(C[np.ix_(g, g)][~np.eye(len(g), dtype=bool)].min()) for g in groups)
+    across = max(float(C[np.ix_(g, h)].max()) for i, g in enumerate(groups) for h in groups[i + 1:])
+    if not (across < within - VIEW_STEP_MARGIN and (1 - across) >= VIEW_STEP_RATIO * max(1 - within, 1e-6)):
+        return None
+    return [[eps[i] for i in sorted(g)] for g in groups]
+
+
+def _runs_of(g: list[int], order: list[int]) -> list[list[int]]:
+    """Split a group into runs of consecutive episodes (in the order of the measured episodes)."""
+    pos = sorted(order.index(e) for e in g)
+    runs, cur = [], [pos[0]]
+    for p in pos[1:]:
+        if p == cur[-1] + 1:
+            cur.append(p)
+        else:
+            runs.append(cur)
+            cur = [p]
+    runs.append(cur)
+    return [[order[p] for p in r] for r in runs]
 
 
 def viewpoints(records: list[dict]) -> dict | None:
@@ -659,19 +689,26 @@ def viewpoints(records: list[dict]) -> dict | None:
             groups.append([e])
             heads.append(bgs[e])
     big = [g for g in groups if len(g) >= max(3, 0.1 * len(bgs))]
+    stepped = False
     if len(groups) == 1:
         split = _step_split(bgs)
         if split:
             groups = big = split
+            stepped = True
     if len(big) < 2 or len(groups) > 4 or sum(len(g) for g in big) < 0.9 * len(bgs):
         return None
     eps_sorted = sorted(bgs)
-    for g in big:   # contiguous in episode order (allowing the episodes we could not measure)
-        lo, hi = eps_sorted.index(g[0]), eps_sorted.index(g[-1])
-        if hi - lo + 1 != len(g):
+    runs = {}
+    for k, g in enumerate(big):
+        r = _runs_of(g, eps_sorted)
+        # Contiguous in episode order (allowing the episodes we could not measure). A small camera move found by
+        # the step split may come back to an earlier position, so a group may be several runs of 3 or more.
+        if len(r) > 1 and not (stepped and all(len(x) >= 3 for x in r)):
             return None
+        runs[k] = r
     of = {e: k for k, g in enumerate(groups) for e in g}
-    return {"groups": big, "of": of, "ranges": [f"episodes {g[0]}-{g[-1]}" for g in big]}
+    ranges = [", ".join(f"episodes {x[0]}-{x[-1]}" for x in runs[k]) for k in range(len(big))]
+    return {"groups": big, "of": of, "ranges": ranges}
 
 
 def _dur(rep: dict, ep_of: dict, e: int) -> float:

@@ -20,3 +20,24 @@ def test_small_camera_move_is_found():
     assert len(views) == 1, views
     assert "front" in views[0]["message"]
     assert views[0]["episodes"] == [8, 9, 10, 11]
+
+
+def test_camera_bumped_and_put_back():
+    """Episodes in the order 0-3, 8-11, 4-7: the camera moves and then returns (issue #3, follow-up)."""
+    pytest.importorskip("av")
+    import rdq.video as V
+    from rdq.report import audit
+
+    seen = []
+    orig = V.viewpoints
+    V.viewpoints = lambda records: (seen.append(records), orig(records))[1]
+    try:
+        audit(DESK, video_full=True)
+    finally:
+        V.viewpoints = orig
+    order = [0, 1, 2, 3, 8, 9, 10, 11, 4, 5, 6, 7]
+    remap = {old: new for new, old in enumerate(order)}
+    found = [orig([dict(r, episode=remap[r["episode"]]) for r in recs]) for recs in seen]
+    found = [f for f in found if f]
+    assert len(found) == 1
+    assert sorted(map(sorted, found[0]["groups"])) == [[0, 1, 2, 3, 8, 9, 10, 11], [4, 5, 6, 7]]
