@@ -74,6 +74,40 @@ def _norm(name: str) -> str:
     return "".join(ch for ch in str(name).lower() if ch.isalnum())
 
 
+_SUFFIXES = ("position", "positions", "pos", "angle", "joint", "rad", "deg", "state", "qpos", "value")
+
+
+def _core(name: str) -> str:
+    n = _norm(name)
+    changed = True
+    while changed:
+        changed = False
+        for suf in _SUFFIXES:
+            if n.endswith(suf) and len(n) > len(suf) + 1:
+                n, changed = n[: -len(suf)], True
+            if n.startswith(suf) and len(n) > len(suf) + 1:
+                n, changed = n[len(suf):], True
+    return n
+
+
+def _match_names(keys: list, names: list[str]) -> dict[int, int]:
+    """Position in the limits list -> channel index, by name; one channel per limit at most."""
+    out: dict[int, int] = {}
+    used: set[int] = set()
+    for how in (_norm, _core):
+        table: dict[str, list[int]] = {}
+        for i, nm in enumerate(names):
+            table.setdefault(how(nm), []).append(i)
+        for pos, k in enumerate(keys):
+            if pos in out or isinstance(k, int):
+                continue
+            hits = [i for i in table.get(how(k), []) if i not in used]
+            if len(hits) == 1:
+                out[pos] = hits[0]
+                used.add(hits[0])
+    return out
+
+
 def _per_channel(spec, names: list[str], fields=("min", "max", "max_speed")) -> dict[str, np.ndarray] | None:
     """Turn one limits spec into arrays aligned with the dataset's channels (NaN where unknown)."""
     n = len(names)
@@ -94,15 +128,20 @@ def _per_channel(spec, names: list[str], fields=("min", "max", "max_speed")) -> 
         items = [(v.get("name", i), v) for i, v in enumerate(spec) if isinstance(v, dict)]
     if not items:
         return None
-    by_name = {_norm(nm): i for i, nm in enumerate(names)}
-    matched = 0
+    # Match joints by name first. Names are compared without case or punctuation, and with common suffixes
+    # ("pos", "position", "joint", units) dropped, so "shoulder_pan" matches "shoulder_pan.pos". Order is used
+    # only when no name matches at all and the counts agree; a partial match uses only the joints it found,
+    # so limits are never put on the wrong joint.
+    keys = [k for k, _ in items]
+    assign = _match_names(keys, names)
+    if not assign and len(items) == n:
+        assign = {pos: pos for pos in range(n)}
+    if not assign:
+        return None
     for pos, (k, v) in enumerate(items):
-        i = by_name.get(_norm(k)) if not isinstance(k, int) else None
-        if i is None and len(items) == n:
-            i = pos  # same count: take them in channel order
+        i = assign.get(pos)
         if i is None:
             continue
-        matched += 1
         for f in fields:
             alias = {"max_speed": ("max_speed", "max_velocity", "velocity", "speed"),
                      "min": ("min", "lower", "low"), "max": ("max", "upper", "high")}[f]
@@ -110,7 +149,7 @@ def _per_channel(spec, names: list[str], fields=("min", "max", "max_speed")) -> 
                 if a in v and v[a] is not None:
                     out[f][i] = float(v[a])
                     break
-    return out if matched else None
+    return out
 
 
 def resolve(ds: Dataset) -> dict[str, dict[str, np.ndarray]]:

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.8 (2026-12-28)
+
+- Limits by joint name now match names written differently in the data: case, punctuation and common suffixes are ignored, so "shoulder_pan" matches "shoulder_pan.pos" or "Shoulder Pan". Channel order is used only when no name matches at all and the counts agree. When only some names match, only those joints get limits, so a limit is never put on the wrong joint.
 
 - `video.viewpoint_change`: a camera that is bumped and later put back is now found too. Every clearly weak link between neighbouring episodes is a cut, and the pieces are joined again where they match each other, so episodes filmed from the same spot end up in one group even when another position sits between them. Still reported only when every pair across groups correlates clearly worse than every pair inside one. Case and regrouping idea from abdumutalipabay0 (issue #3).
 

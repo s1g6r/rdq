@@ -84,3 +84,15 @@ def test_slow_clock_against_frame_rate(tmp_path, three):
     eps = [dict(e) for e in three]
     eps[2]["timestamp"] = eps[2]["timestamp"] * 1.03
     assert "time.clock_rate" in _checks(audit(_write(tmp_path, eps)), 2)
+
+
+def test_limit_names_match_safely():
+    from rdq.limits import _per_channel
+
+    names = ["shoulder_pan.pos", "shoulder_lift.pos", "elbow_flex.pos", "gripper.pos"]
+    got = _per_channel({"elbow_flex": {"max": 1}, "gripper": {"max": 100}, "shoulder_pan": {"max": 2},
+                        "shoulder_lift": {"max": 3}}, names)
+    assert list(got["max"]) == [2, 3, 1, 100]
+    # one unknown name: only the matched joint gets its limit, nothing is placed by guesswork
+    got = _per_channel({"elbow_flex": {"max": 1}, "zzz": {"max": 9}, "a": {"max": 5}, "b": {"max": 6}}, names)
+    assert got["max"][2] == 1 and np.isnan(got["max"][[0, 1, 3]]).all()
